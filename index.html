@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Search Algorithms Simulator — Uninformed vs. Informed Search</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Custom Lab Aesthetic & High-Contrast Projector Animations */
+    body {
+      background-color: #0b1120;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Grid container */
+    .search-grid {
+      display: grid;
+      grid-template-columns: repeat(22, minmax(0, 1fr));
+      gap: 2px;
+      background-color: #1e293b;
+      padding: 4px;
+      border-radius: 0.75rem;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Individual grid cell */
+    .grid-cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 4px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+      overflow: hidden;
+      background-color: #0f172a;
+    }
+
+    .grid-cell:hover {
+      box-shadow: inset 0 0 0 1.5px rgba(148, 163, 184, 0.55);
+      z-index: 5;
+    }
+
+    /* Terrain & State Classes */
+    .cell-empty {
+      background-color: #0f172a;
+    }
+
+    .cell-wall {
+      background-color: #334155;
+      background-image: repeating-linear-gradient(
+        45deg,
+        rgba(15, 23, 42, 0.35),
+        rgba(15, 23, 42, 0.35) 4px,
+        transparent 4px,
+        transparent 8px
+      );
+      box-shadow: inset 0 0 0 1px #475569;
+    }
+
+    .cell-mud {
+      background-color: #78350f;
+      background-image: radial-gradient(rgba(251, 191, 36, 0.28) 1.25px, transparent 1.25px);
+      background-size: 6px 6px;
+      box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.45);
+    }
+
+    .cell-frontier {
+      background-color: #0284c7;
+      box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.6);
+      animation: popIn 180ms ease-out;
+    }
+    .cell-frontier.is-mud {
+      background-color: #0369a1;
+      box-shadow: inset 0 0 0 2px #f59e0b;
+    }
+
+    .cell-explored {
+      background-color: #312e81;
+      box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.3);
+    }
+    .cell-explored.is-mud {
+      background-color: #4c1d95;
+      box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.65);
+    }
+
+    .cell-current {
+      background-color: #eab308 !important;
+      color: #0f172a !important;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.9), inset 0 0 0 2px #fef08a;
+      z-index: 15;
+      animation: pulseCurrent 700ms ease-in-out infinite alternate;
+    }
+
+    .cell-path {
+      background-color: #f59e0b !important;
+      color: #0f172a !important;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.75), inset 0 0 0 1.5px #fde68a;
+      z-index: 10;
+      animation: pathGlow 260ms ease-out;
+    }
+
+    .cell-start {
+      background-color: #10b981 !important;
+      color: #022c22 !important;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.65), inset 0 0 0 2px #a7f3d0;
+      z-index: 20;
+    }
+
+    .cell-goal {
+      background-color: #e11d48 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 10px rgba(225, 29, 72, 0.7), inset 0 0 0 2px #fecdd3;
+      z-index: 20;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0.7; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes pulseCurrent {
+      0% { transform: scale(0.95); }
+      100% { transform: scale(1.06); }
+    }
+
+    @keyframes pathGlow {
+      0% { transform: scale(0.82); }
+      60% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    /* Cell Score Overlay Typography */
+    .cell-metrics {
+      position: absolute;
+      inset: 1px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      font-family: 'JetBrains Mono', monospace;
+      line-height: 1;
+      padding: 1px 2px;
+    }
+
+    .metric-top {
+      font-size: clamp(7px, 0.7vw, 10px);
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .metric-bottom {
+      display: flex;
+      justify-content: space-between;
+      font-size: clamp(6px, 0.55vw, 8px);
+      opacity: 0.88;
+    }
+
+    /* Active button ring */
+    .tool-active {
+      box-shadow: 0 0 0 2px #38bdf8;
+      background-color: #1e293b !important;
+      color: #f8fafc !important;
+    }
+
+    .algo-active-uninformed {
+      background-color: rgba(99, 102, 241, 0.22) !important;
+      border-color: #818cf8 !important;
+      color: #ffffff !important;
+    }
+
+    .algo-active-informed {
+      background-color: rgba(16, 185, 129, 0.22) !important;
+      border-color: #34d399 !important;
+      color: #ffffff !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== TOP HEADER BAR ==================== -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-100 leading-tight">
+            AI Search Algorithms Simulator
+          </h1>
+          <p class="text-xs text-slate-400">
+            Interactive Lecture Lab: Uninformed (Blind) vs. Informed (Heuristic) Search
+          </p>
+        </div>
+      </div>
+
+      <!-- Preset Maps Selector -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Teaching Presets:</span>
+        <button onclick="loadPreset('concave')" id="preset-concave" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+          Concave Trap <span class="text-emerald-400 hidden sm:inline">(Greedy vs A*)</span>
+        </button>
+        <button onclick="loadPreset('mud')" id="preset-mud" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+          Weighted Mud <span class="text-amber-400 hidden sm:inline">(BFS vs UCS/A*)</span>
+        </button>
+        <button onclick="loadPreset('maze')" id="preset-maze" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+          Classic Maze <span class="text-indigo-400 hidden sm:inline">(BFS vs DFS)</span>
+        </button>
+        <button onclick="loadPreset('empty')" id="preset-empty" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+          Empty Grid
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+    <!-- ==================== LEFT & CENTER: CONTROLS + GRID (8 cols on xl) ==================== -->
+    <section class="xl:col-span-8 flex flex-col gap-3">
+
+      <!-- 1. Algorithm Selection Bar (Grouped: Uninformed vs Informed) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row gap-3 justify-between">
+        <!-- Uninformed Group -->
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Uninformed (Blind) Search</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="selectAlgorithm('bfs')" id="btn-algo-bfs" class="algo-btn px-2.5 py-2 rounded-lg border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-left transition">
+              <div class="text-xs font-bold text-slate-100">BFS</div>
+              <div class="text-[10px] text-slate-400 font-mono">Queue (FIFO)</div>
+            </button>
+            <button onclick="selectAlgorithm('dfs')" id="btn-algo-dfs" class="algo-btn px-2.5 py-2 rounded-lg border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-left transition">
+              <div class="text-xs font-bold text-slate-100">DFS</div>
+              <div class="text-[10px] text-slate-400 font-mono">Stack (LIFO)</div>
+            </button>
+            <button onclick="selectAlgorithm('ucs')" id="btn-algo-ucs" class="algo-btn px-2.5 py-2 rounded-lg border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-left transition">
+              <div class="text-xs font-bold text-slate-100">UCS</div>
+              <div class="text-[10px] text-slate-400 font-mono">PQ: g(n)</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="hidden lg:block w-px bg-slate-800"></div>
+
+        <!-- Informed Group + Heuristic Options -->
+        <div class="flex-1">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Informed (Heuristic) Search</span>
+            </div>
+            <!-- Heuristic Selector -->
+            <div id="heuristic-wrapper" class="flex items-center gap-1.5">
+              <label for="heuristic-select" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">h(n):</label>
+              <select id="heuristic-select" onchange="onHeuristicChange()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-md px-2 py-0.5 focus:outline-none focus:ring-1 focus:ring-emerald-400 disabled:opacity-40">
+                <option value="manhattan">Manhattan</option>
+                <option value="euclidean">Euclidean</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="selectAlgorithm('greedy')" id="btn-algo-greedy" class="algo-btn px-2.5 py-2 rounded-lg border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-left transition">
+              <div class="text-xs font-bold text-slate-100">Greedy Best-First</div>
+              <div class="text-[10px] text-slate-400 font-mono">PQ: h(n)</div>
+            </button>
+            <button onclick="selectAlgorithm('astar')" id="btn-algo-astar" class="algo-btn px-2.5 py-2 rounded-lg border border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-left transition">
+              <div class="text-xs font-bold text-slate-100">A* Search</div>
+              <div class="text-[10px] text-slate-400 font-mono">PQ: g(n) + h(n)</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Playback Controls & Drawing Toolbar -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Playback Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-play" onclick="togglePlay()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-900/30 transition">
+            <svg id="icon-play" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+            <svg id="icon-pause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z"/></svg>
+            <span id="label-play">Play</span>
+          </button>
+
+          <button id="btn-step" onclick="stepForward()" class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 transition" title="Expand exactly one node">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+            Step
+          </button>
+
+          <button onclick="resetSearch()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition" title="Keep walls & mud, clear search state">
+            Reset Search
+          </button>
+
+          <button onclick="clearMap()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-700/60 text-slate-300 hover:text-rose-200 text-xs font-medium transition">
+            Clear Map
+          </button>
+        </div>
+
+        <!-- Speed & Grid Values Toggle -->
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-medium text-slate-400">Speed</span>
+            <input id="speed-slider" type="range" min="1" max="10" value="6" oninput="updateSpeedLabel()" class="w-24 accent-sky-500 cursor-pointer" />
+            <span id="speed-label" class="text-[11px] font-mono text-sky-400 w-10">Med</span>
+          </div>
+
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="toggle-values" type="checkbox" onchange="toggleCellValues()" class="w-4 h-4 rounded accent-emerald-500 bg-slate-800 border-slate-600 cursor-pointer" />
+            <span class="text-xs font-medium text-slate-300">Show g / h / f</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 3. Drawing Tools + Compact Legend -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <!-- Paint Tools -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">Brush:</span>
+          <button onclick="selectTool('wall')" id="tool-wall" class="tool-btn px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+            <span class="w-3 h-3 rounded-sm bg-slate-600 border border-slate-400 inline-block"></span> Wall
+          </button>
+          <button onclick="selectTool('mud')" id="tool-mud" class="tool-btn px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+            <span class="w-3 h-3 rounded-sm bg-amber-800 border border-amber-500 inline-block"></span> Mud (Cost 5)
+          </button>
+          <button onclick="selectTool('erase')" id="tool-erase" class="tool-btn px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+            <span class="w-3 h-3 rounded-sm bg-slate-950 border border-slate-600 inline-block"></span> Eraser
+          </button>
+          <button onclick="selectTool('start')" id="tool-start" class="tool-btn px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+            <span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Move S
+          </button>
+          <button onclick="selectTool('goal')" id="tool-goal" class="tool-btn px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 transition">
+            <span class="w-3 h-3 rounded-sm bg-rose-600 inline-block"></span> Move G
+          </button>
+        </div>
+
+        <!-- Legend -->
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span> Frontier</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-900 border border-indigo-500/60"></span> Explored</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-yellow-400"></span> Expanding</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Path</span>
+        </div>
+      </div>
+
+      <!-- 4. Interactive 22x13 Grid Canvas -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-2 sm:p-3 shadow-xl">
+        <div id="grid-container" class="search-grid" role="grid" aria-label="AI Search Grid"></div>
+        <!-- Subtle Map Hint Banner -->
+        <div id="preset-caption" class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700/60 text-xs text-slate-300 flex items-center justify-between gap-2">
+          <span id="preset-caption-text">Click and drag on the grid to draw walls or weighted mud (cost = 5). Press Play or Step to begin.</span>
+          <span class="text-[11px] font-mono text-slate-400 shrink-0">Grid: 22 × 13</span>
+        </div>
+      </div>
+
+      <!-- 5. Run Comparison Log Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Run Comparison Log</h2>
+            <p class="text-[11px] text-slate-400">Run multiple algorithms on the same map to compare Nodes Explored, Steps, and Total Cost.</p>
+          </div>
+          <button onclick="clearRunLog()" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition">
+            Clear Log
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-2 px-2">#</th>
+                <th class="py-2 px-2">Algorithm</th>
+                <th class="py-2 px-2">Category</th>
+                <th class="py-2 px-2 text-right">Nodes Explored</th>
+                <th class="py-2 px-2 text-right">Path Steps</th>
+                <th class="py-2 px-2 text-right">Total Cost</th>
+                <th class="py-2 px-2 text-right">Result</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-log-body" class="divide-y divide-slate-800/70 font-mono text-slate-300">
+              <tr id="log-empty-row">
+                <td colspan="7" class="py-4 text-center font-sans text-slate-500 text-xs">
+                  No completed runs yet. Press <strong class="text-slate-300">Play</strong> to record your first run.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== RIGHT SIDEBAR: LIVE PEDAGOGICAL DASHBOARD (4 cols on xl) ==================== -->
+    <aside class="xl:col-span-4 flex flex-col gap-3">
+
+      <!-- 1. Live Metrics Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Live Simulation Metrics</h2>
+          <span id="status-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+            Ready
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Nodes Explored</div>
+            <div id="metric-explored" class="text-xl font-bold font-mono text-indigo-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Frontier Size</div>
+            <div id="metric-frontier" class="text-xl font-bold font-mono text-sky-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Path Steps</div>
+            <div id="metric-steps" class="text-xl font-bold font-mono text-amber-400 mt-0.5">—</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Path Cost</div>
+            <div id="metric-cost" class="text-xl font-bold font-mono text-emerald-400 mt-0.5">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Active Algorithm Info Card (Russell & Norvig Reference) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 flex flex-col gap-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 id="info-name" class="text-base font-bold text-white leading-snug">A* Search</h2>
+            <p id="info-desc" class="text-xs text-slate-400 mt-0.5">Combines actual path cost g(n) with heuristic estimate h(n).</p>
+          </div>
+          <span id="info-category-badge" class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Informed
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] uppercase text-slate-500 font-semibold">Data Structure</div>
+            <div id="info-ds" class="font-mono text-slate-200 font-medium mt-0.5">Priority Queue</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] uppercase text-slate-500 font-semibold">Evaluation Formula</div>
+            <div id="info-formula" class="font-mono text-sky-300 font-semibold mt-0.5">f(n) = g(n) + h(n)</div>
+          </div>
+        </div>
+
+        <!-- Russell & Norvig 4 Metrics -->
+        <div class="bg-slate-950/60 border border-slate-800/90 rounded-lg p-2.5">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Russell &amp; Norvig Properties</div>
+          <div class="grid grid-cols-2 gap-y-2 gap-x-3 text-xs">
+            <div>
+              <span class="text-slate-500 block text-[10px] uppercase">Complete?</span>
+              <span id="info-complete" class="font-medium text-emerald-400">Yes (if h admissible)</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px] uppercase">Optimal?</span>
+              <span id="info-optimal" class="font-medium text-emerald-400">Yes (if h consistent)</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px] uppercase">Time Complexity</span>
+              <span id="info-time" class="font-mono text-slate-200">O(b^d)</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px] uppercase">Space Complexity</span>
+              <span id="info-space" class="font-mono text-slate-200">O(b^d)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Live Frontier (Open Set) Inspector -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 flex-1 flex flex-col min-h-[260px]">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Live Frontier Inspector</h2>
+          <span id="frontier-ds-label" class="text-[10px] font-mono text-sky-400 bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 rounded">
+            Priority Queue (Top 6)
+          </span>
+        </div>
+        <p id="frontier-hint" class="text-[11px] text-slate-400 mb-2.5">
+          Nodes ordered by priority. The top item is popped on the next step.
+        </p>
+
+        <!-- Frontier Node List -->
+        <div id="frontier-list" class="flex flex-col gap-1.5 font-mono text-xs flex-1">
+          <div class="text-center text-slate-500 font-sans text-xs py-8 border border-dashed border-slate-800 rounded-lg">
+            Press <strong>Step</strong> or <strong>Play</strong> to inspect nodes in the Frontier.
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ==================== JAVASCRIPT SIMULATION ENGINE ==================== -->
+  <script>
+    /**
+     * AI Search Algorithms Simulator
+     * Grid dimensions: 22 columns x 13 rows (4-directional movement).
+     * Supports BFS, DFS, UCS, Greedy Best-First, and A* with step-by-step inspection.
+     */
+
+    const COLS = 22;
+    const ROWS = 13;
+
+    // Terrain types
+    const TERRAIN_EMPTY = 0;
+    const TERRAIN_WALL = 1;
+    const TERRAIN_MUD = 2; // Cost = 5
+
+    // Algorithm Metadata (Russell & Norvig aligned)
+    const ALGORITHMS = {
+      bfs: {
+        name: 'Breadth-First Search (BFS)',
+        shortName: 'BFS',
+        category: 'Uninformed',
+        dataStructure: 'Queue (FIFO)',
+        formula: 'FIFO (Depth d)',
+        description: 'Expands all nodes at depth d before moving to depth d+1. Ignores edge weights.',
+        complete: 'Yes (if b is finite)',
+        optimal: 'Only if step costs equal',
+        time: 'O(b^d)',
+        space: 'O(b^d)',
+        frontierHint: 'FIFO Queue: First node added is expanded first (level-by-level).',
+        usesHeuristic: false,
+      },
+      dfs: {
+        name: 'Depth-First Search (DFS)',
+        shortName: 'DFS',
+        category: 'Uninformed',
+        dataStructure: 'Stack (LIFO)',
+        formula: 'LIFO (Deepest First)',
+        description: 'Plunges as deep as possible along one branch before backtracking.',
+        complete: 'Finite spaces only',
+        optimal: 'No (Non-optimal)',
+        time: 'O(b^m)',
+        space: 'O(b·m)',
+        frontierHint: 'LIFO Stack: Most recently discovered node is popped from the top.',
+        usesHeuristic: false,
+      },
+      ucs: {
+        name: 'Uniform-Cost Search (UCS)',
+        shortName: 'UCS',
+        category: 'Uninformed',
+        dataStructure: 'Priority Queue',
+        formula: 'f(n) = g(n)',
+        description: 'Always expands the node with the lowest cumulative path cost g(n) from Start.',
+        complete: 'Yes (if step cost ≥ ε > 0)',
+        optimal: 'Yes (Lowest cost path)',
+        time: 'O(b^(1 + ⌊C*/ε⌋))',
+        space: 'O(b^(1 + ⌊C*/ε⌋))',
+        frontierHint: 'Priority Queue sorted by lowest cumulative cost g(n).',
+        usesHeuristic: false,
+      },
+      greedy: {
+        name: 'Greedy Best-First Search',
+        shortName: 'Greedy',
+        category: 'Informed',
+        dataStructure: 'Priority Queue',
+        formula: 'f(n) = h(n)',
+        description: 'Always expands the node that appears closest to the Goal using only h(n).',
+        complete: 'Finite graph only',
+        optimal: 'No (Can be trapped)',
+        time: 'O(b^m) worst case',
+        space: 'O(b^m)',
+        frontierHint: 'Priority Queue sorted solely by lowest heuristic estimate h(n).',
+        usesHeuristic: true,
+      },
+      astar: {
+        name: 'A* Search',
+        shortName: 'A*',
+        category: 'Informed',
+        dataStructure: 'Priority Queue',
+        formula: 'f(n) = g(n) + h(n)',
+        description: 'Balances actual cost so far g(n) with admissible estimate to goal h(n).',
+        complete: 'Yes',
+        optimal: 'Yes (admissible & consistent h)',
+        time: 'O(b^d)',
+        space: 'O(b^d)',
+        frontierHint: 'Priority Queue sorted by lowest f(n) = g(n) + h(n) (tie-break: lower h).',
+        usesHeuristic: true,
+      },
+    };
+
+    // ==================== APPLICATION STATE ====================
+    let terrain = []; // 2D array [row][col] -> TERRAIN_EMPTY | TERRAIN_WALL | TERRAIN_MUD
+    let startPos = { r: 6, c: 4 };
+    let goalPos = { r: 6, c: 17 };
+
+    let currentAlgo = 'astar';
+    let currentHeuristic = 'manhattan';
+    let currentTool = 'wall';
+    let showValues = false;
+
+    // Painting interaction state
+    let isPointerDown = false;
+
+    // Simulation execution state
+    let simState = 'ready'; // 'ready' | 'running' | 'paused' | 'found' | 'nopath'
+    let timerId = null;
+    let stepDelayMs = 80;
+
+    // Search data structures (re-initialized per run)
+    let frontier = [];          // Array representing Queue / Stack / Priority Queue
+    let frontierSet = new Set(); // Quick membership lookup for visual rendering
+    let explored = new Set();   // Closed set ("r,c")
+    let nodeData = new Map();   // "r,c" -> { r, c, g, h, f, depth, parent }
+    let currentNodeKey = null;  // Currently highlighted node being expanded
+    let finalPath = [];         // Array of "r,c" keys
+    let insertCounter = 0;      // Monotonic tie-breaker
+
+    // Comparison Log
+    let runLog = [];
+
+    // DOM References
+    const gridEl = document.getElementById('grid-container');
+    let cellElements = []; // 2D array of DOM elements [r][c]
+
+    // ==================== UTILITY FUNCTIONS ====================
+    const keyOf = (r, c) => `${r},${c}`;
+
+    function getTerrainCost(r, c) {
+      return terrain[r][c] === TERRAIN_MUD ? 5 : 1;
+    }
+
+    function computeHeuristic(r, c) {
+      const dr = Math.abs(r - goalPos.r);
+      const dc = Math.abs(c - goalPos.c);
+      if (currentHeuristic === 'euclidean') {
+        return Math.round(Math.hypot(dr, dc) * 10) / 10;
+      }
+      return dr + dc; // Manhattan
+    }
+
+    function formatNum(val) {
+      if (val === undefined || val === null || !Number.isFinite(val)) return '';
+      return Number.isInteger(val) ? String(val) : val.toFixed(1);
+    }
+
+    // ==================== GRID INITIALIZATION & RENDERING ====================
+    function initEmptyTerrain() {
+      terrain = Array.from({ length: ROWS }, () => Array(COLS).fill(TERRAIN_EMPTY));
+    }
+
+    function buildGridDOM() {
+      gridEl.innerHTML = '';
+      cellElements = Array.from({ length: ROWS }, () => Array(COLS));
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'grid-cell cell-empty';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+
+          // Pointer events for smooth mouse + touch drag painting
+          cell.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            isPointerDown = true;
+            applyToolAt(r, c);
+          });
+
+          gridEl.appendChild(cell);
+          cellElements[r][c] = cell;
+        }
+      }
+
+      // Global pointermove on grid container for both mouse and touch dragging
+      gridEl.addEventListener('pointermove', (e) => {
+        if (!isPointerDown) return;
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        if (target && target.classList.contains('grid-cell')) {
+          const r = parseInt(target.dataset.r, 10);
+          const c = parseInt(target.dataset.c, 10);
+          if (!Number.isNaN(r) && !Number.isNaN(c)) {
+            applyToolAt(r, c);
+          }
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        isPointerDown = false;
+      });
+    }
+
+    function applyToolAt(r, c) {
+      // Stop active playback if user edits the map
+      if (simState === 'running' || simState === 'paused' || simState === 'found' || simState === 'nopath') {
+        resetSearch();
+      }
+
+      const isStart = (r === startPos.r && c === startPos.c);
+      const isGoal = (r === goalPos.r && c === goalPos.c);
+
+      if (currentTool === 'start') {
+        if (isGoal) return;
+        terrain[r][c] = TERRAIN_EMPTY;
+        startPos = { r, c };
+      } else if (currentTool === 'goal') {
+        if (isStart) return;
+        terrain[r][c] = TERRAIN_EMPTY;
+        goalPos = { r, c };
+      } else if (currentTool === 'wall') {
+        if (isStart || isGoal) return;
+        terrain[r][c] = TERRAIN_WALL;
+      } else if (currentTool === 'mud') {
+        if (isStart || isGoal) return;
+        terrain[r][c] = TERRAIN_MUD;
+      } else if (currentTool === 'erase') {
+        if (isStart || isGoal) return;
+        terrain[r][c] = TERRAIN_EMPTY;
+      }
+
+      renderGrid();
+    }
+
+    function renderGrid() {
+      const pathSet = new Set(finalPath);
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = cellElements[r][c];
+          const k = keyOf(r, c);
+          const isStart = (r === startPos.r && c === startPos.c);
+          const isGoal = (r === goalPos.r && c === goalPos.c);
+          const isMud = (terrain[r][c] === TERRAIN_MUD);
+
+          let cls = 'grid-cell ';
+          if (isStart) {
+            cls += 'cell-start';
+          } else if (isGoal) {
+            cls += 'cell-goal';
+          } else if (terrain[r][c] === TERRAIN_WALL) {
+            cls += 'cell-wall';
+          } else if (pathSet.has(k)) {
+            cls += 'cell-path';
+          } else if (k === currentNodeKey) {
+            cls += 'cell-current';
+          } else if (explored.has(k)) {
+            cls += isMud ? 'cell-explored is-mud' : 'cell-explored';
+          } else if (frontierSet.has(k)) {
+            cls += isMud ? 'cell-frontier is-mud' : 'cell-frontier';
+          } else if (isMud) {
+            cls += 'cell-mud';
+          } else {
+            cls += 'cell-empty';
+          }
+
+          cell.className = cls;
+
+          // Inner content (Start / Goal badges, Mud cost hint, or g/h/f values)
+          if (isStart) {
+            cell.innerHTML = `<span class="font-bold text-xs sm:text-sm tracking-tight">S</span>`;
+          } else if (isGoal) {
+            cell.innerHTML = `<span class="font-bold text-xs sm:text-sm tracking-tight">G</span>`;
+          } else if (showValues && nodeData.has(k) && terrain[r][c] !== TERRAIN_WALL) {
+            const nd = nodeData.get(k);
+            cell.innerHTML = renderCellMetricsHTML(nd);
+          } else if (isMud && !pathSet.has(k) && k !== currentNodeKey) {
+            cell.innerHTML = `<span class="text-[9px] font-mono font-bold text-amber-300/75 pointer-events-none">5</span>`;
+          } else {
+            cell.innerHTML = '';
+          }
+        }
+      }
+    }
+
+    function renderCellMetricsHTML(nd) {
+      // Display relevant metrics cleanly based on active algorithm
+      if (currentAlgo === 'astar') {
+        return `
+          <div class="cell-metrics">
+            <div class="metric-top">${formatNum(nd.f)}</div>
+            <div class="metric-bottom">
+              <span>${formatNum(nd.g)}</span>
+              <span>${formatNum(nd.h)}</span>
+            </div>
+          </div>`;
+      } else if (currentAlgo === 'greedy') {
+        return `
+          <div class="cell-metrics justify-center">
+            <div class="metric-top">h:${formatNum(nd.h)}</div>
+          </div>`;
+      } else if (currentAlgo === 'ucs') {
+        return `
+          <div class="cell-metrics justify-center">
+            <div class="metric-top">g:${formatNum(nd.g)}</div>
+          </div>`;
+      } else {
+        // BFS / DFS: show step depth
+        return `
+          <div class="cell-metrics justify-center">
+            <div class="metric-top">d:${nd.depth}</div>
+          </div>`;
+      }
+    }
+
+    // ==================== TEACHING PRESET MAPS ====================
+    function loadPreset(name) {
+      stopPlayback();
+      initEmptyTerrain();
+      let caption = '';
+
+      if (name === 'concave') {
+        // U-shaped concave trap between Start and Goal
+        startPos = { r: 6, c: 4 };
+        goalPos = { r: 6, c: 17 };
+        for (let r = 2; r <= 10; r++) {
+          terrain[r][12] = TERRAIN_WALL;
+        }
+        for (let c = 7; c <= 12; c++) {
+          terrain[2][c] = TERRAIN_WALL;
+          terrain[10][c] = TERRAIN_WALL;
+        }
+        caption = 'Concave Trap: Run Greedy Best-First first (gets pulled deep into the U-pocket), then run A* to see how g(n) helps escape efficiently.';
+      } else if (name === 'mud') {
+        // Wide cost-5 mud field in center with clear cost-1 bypass roads on top and bottom
+        startPos = { r: 6, c: 3 };
+        goalPos = { r: 6, c: 18 };
+        for (let r = 3; r <= 9; r++) {
+          for (let c = 7; c <= 14; c++) {
+            terrain[r][c] = TERRAIN_MUD;
+          }
+        }
+        caption = 'Weighted Mud Field (Cost = 5): Run BFS (marches straight through mud: high cost!), then run UCS or A* (takes the cheaper clear road around).';
+      } else if (name === 'maze') {
+        // Structured branching maze for BFS vs DFS contrast
+        startPos = { r: 1, c: 1 };
+        goalPos = { r: 11, c: 20 };
+        const walls = [
+          // Vertical barriers with strategic openings
+          ...[0,1,2,3,4,5,6,7,8,9].map(r => [r, 4]),
+          ...[3,4,5,6,7,8,9,10,11,12].map(r => [r, 8]),
+          ...[0,1,2,3,4,5,6,7,8].map(r => [r, 12]),
+          ...[4,5,6,7,8,9,10,11,12].map(r => [r, 16]),
+          // Horizontal spurs to create dead ends
+          [3, 1], [3, 2], [7, 2], [7, 3],
+          [2, 6], [2, 7], [6, 5], [6, 6], [10, 6], [10, 7],
+          [4, 10], [4, 11], [9, 9], [9, 10],
+          [2, 14], [2, 15], [7, 13], [7, 14], [10, 14], [10, 15],
+          [4, 18], [4, 19], [4, 20], [8, 17], [8, 18], [8, 19]
+        ];
+        walls.forEach(([r, c]) => {
+          if (!(r === startPos.r && c === startPos.c) && !(r === goalPos.r && c === goalPos.c)) {
+            terrain[r][c] = TERRAIN_WALL;
+          }
+        });
+        caption = 'Classic Maze: Compare BFS (expanding symmetrically layer-by-layer to guarantee shortest path) vs. DFS (plunging deep down corridors and backtracking).';
+      } else {
+        // Empty grid
+        startPos = { r: 6, c: 3 };
+        goalPos = { r: 6, c: 18 };
+        caption = 'Empty Grid: Draw your own walls and weighted mud (cost = 5), or drag S and G to design custom classroom scenarios.';
+      }
+
+      document.getElementById('preset-caption-text').textContent = caption;
+
+      // Highlight active preset button
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.remove('ring-2', 'ring-sky-400', 'bg-slate-700');
+      });
+      const activeBtn = document.getElementById(`preset-${name}`);
+      if (activeBtn) activeBtn.classList.add('ring-2', 'ring-sky-400', 'bg-slate-700');
+
+      resetSearch();
+    }
+
+    // ==================== SEARCH ENGINE (STEP-BASED) ====================
+    function initSearch() {
+      frontier = [];
+      frontierSet.clear();
+      explored.clear();
+      nodeData.clear();
+      currentNodeKey = null;
+      finalPath = [];
+      insertCounter = 0;
+
+      const startH = computeHeuristic(startPos.r, startPos.c);
+      const startNode = {
+        r: startPos.r,
+        c: startPos.c,
+        g: 0,
+        h: startH,
+        f: currentAlgo === 'greedy' ? startH : (currentAlgo === 'astar' ? startH : 0),
+        depth: 0,
+        parent: null,
+        seq: insertCounter++,
+      };
+
+      const startK = keyOf(startPos.r, startPos.c);
+      nodeData.set(startK, startNode);
+      frontier.push(startNode);
+      frontierSet.add(startK);
+    }
+
+    function getNeighbors(r, c) {
+      // Up, Right, Down, Left
+      const dirs = [
+        [-1, 0],
+        [0, 1],
+        [1, 0],
+        [0, -1],
+      ];
+      const list = [];
+      for (const [dr, dc] of dirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && terrain[nr][nc] !== TERRAIN_WALL) {
+          list.push({ r: nr, c: nc });
+        }
+      }
+      return list;
+    }
+
+    function sortPriorityQueue() {
+      if (currentAlgo === 'ucs') {
+        frontier.sort((a, b) => (a.g - b.g) || (a.seq - b.seq));
+      } else if (currentAlgo === 'greedy') {
+        frontier.sort((a, b) => (a.h - b.h) || (a.seq - b.seq));
+      } else if (currentAlgo === 'astar') {
+        // Tie-break by lower h(n) for crisp, direct classroom visuals
+        frontier.sort((a, b) => (a.f - b.f) || (a.h - b.h) || (a.seq - b.seq));
+      }
+    }
+
+    function popNextNode() {
+      if (frontier.length === 0) return null;
+      if (currentAlgo === 'bfs') {
+        return frontier.shift(); // FIFO
+      } else if (currentAlgo === 'dfs') {
+        return frontier.pop(); // LIFO
+      } else {
+        sortPriorityQueue();
+        return frontier.shift(); // Min-priority
+      }
+    }
+
+    /**
+     * Executes a single node expansion step.
+     * Returns true if simulation should continue, false if finished.
+     */
+    function executeOneStep() {
+      try {
+        if (simState === 'ready') {
+          initSearch();
+          simState = 'paused';
+        }
+
+        if (simState === 'found' || simState === 'nopath') {
+          return false;
+        }
+
+        // Pop next valid (unexplored) node from frontier
+        let current = null;
+        while (frontier.length > 0) {
+          const candidate = popNextNode();
+          const ck = keyOf(candidate.r, candidate.c);
+          if (!explored.has(ck)) {
+            current = candidate;
+            break;
+          }
+        }
+
+        // Rebuild frontierSet accurately for visual display
+        rebuildFrontierSet();
+
+        if (!current) {
+          // Frontier exhausted — no path exists
+          simState = 'nopath';
+          currentNodeKey = null;
+          stopPlayback();
+          updateDashboard();
+          renderGrid();
+          recordRunLog(false);
+          return false;
+        }
+
+        const currKey = keyOf(current.r, current.c);
+        currentNodeKey = currKey;
+        explored.add(currKey);
+        frontierSet.delete(currKey);
+
+        // Goal Test (performed upon expansion to ensure UCS & A* optimality)
+        if (current.r === goalPos.r && current.c === goalPos.c) {
+          reconstructPath(currKey);
+          simState = 'found';
+          currentNodeKey = null;
+          stopPlayback();
+          updateDashboard();
+          renderGrid();
+          recordRunLog(true);
+          return false;
+        }
+
+        // Expand neighbors
+        let neighbors = getNeighbors(current.r, current.c);
+        // For DFS, reverse push order so Up/Right/Down/Left is popped in intuitive order
+        if (currentAlgo === 'dfs') {
+          neighbors = neighbors.reverse();
+        }
+
+        for (const nb of neighbors) {
+          const nbKey = keyOf(nb.r, nb.c);
+          if (explored.has(nbKey)) continue;
+
+          const stepCost = getTerrainCost(nb.r, nb.c);
+          const tentativeG = current.g + stepCost;
+          const hVal = computeHeuristic(nb.r, nb.c);
+          const depthVal = current.depth + 1;
+
+          if (currentAlgo === 'bfs') {
+            // BFS visits each cell once when first discovered
+            if (!frontierSet.has(nbKey)) {
+              const nbNode = {
+                r: nb.r,
+                c: nb.c,
+                g: tentativeG,
+                h: hVal,
+                f: depthVal,
+                depth: depthVal,
+                parent: currKey,
+                seq: insertCounter++,
+              };
+              nodeData.set(nbKey, nbNode);
+              frontier.push(nbNode);
+              frontierSet.add(nbKey);
+            }
+          } else if (currentAlgo === 'dfs') {
+            // Graph-search DFS: push neighbor if not explored; update parent on discovery
+            const nbNode = {
+              r: nb.r,
+              c: nb.c,
+              g: tentativeG,
+              h: hVal,
+              f: depthVal,
+              depth: depthVal,
+              parent: currKey,
+              seq: insertCounter++,
+            };
+            if (!nodeData.has(nbKey)) {
+              nodeData.set(nbKey, nbNode);
+            } else {
+              // Update latest stack discovery so path traces cleanly through stack
+              nodeData.set(nbKey, nbNode);
+            }
+            frontier.push(nbNode);
+            frontierSet.add(nbKey);
+          } else if (currentAlgo === 'greedy') {
+            // Greedy Best-First: enqueue once when first discovered
+            if (!frontierSet.has(nbKey)) {
+              const nbNode = {
+                r: nb.r,
+                c: nb.c,
+                g: tentativeG,
+                h: hVal,
+                f: hVal,
+                depth: depthVal,
+                parent: currKey,
+                seq: insertCounter++,
+              };
+              nodeData.set(nbKey, nbNode);
+              frontier.push(nbNode);
+              frontierSet.add(nbKey);
+            }
+          } else {
+            // UCS & A*: Relax edge if we found a strictly cheaper g(n)
+            const existing = nodeData.get(nbKey);
+            if (!existing || tentativeG < existing.g) {
+              const fVal = currentAlgo === 'ucs' ? tentativeG : (tentativeG + hVal);
+              const nbNode = {
+                r: nb.r,
+                c: nb.c,
+                g: tentativeG,
+                h: hVal,
+                f: fVal,
+                depth: depthVal,
+                parent: currKey,
+                seq: insertCounter++,
+              };
+              nodeData.set(nbKey, nbNode);
+              // Remove stale entry if present so frontier inspector stays clean
+              frontier = frontier.filter(item => keyOf(item.r, item.c) !== nbKey);
+              frontier.push(nbNode);
+              frontierSet.add(nbKey);
+            }
+          }
+        }
+
+        // Keep priority queue ordered for accurate Frontier Inspector display
+        if (currentAlgo === 'ucs' || currentAlgo === 'greedy' || currentAlgo === 'astar') {
+          sortPriorityQueue();
+        }
+
+        updateDashboard();
+        renderGrid();
+        return true;
+      } catch (err) {
+        console.error('Simulation step error:', err);
+        stopPlayback();
+        return false;
+      }
+    }
+
+    function rebuildFrontierSet() {
+      frontierSet.clear();
+      for (const n of frontier) {
+        const k = keyOf(n.r, n.c);
+        if (!explored.has(k)) frontierSet.add(k);
+      }
+    }
+
+    function reconstructPath(goalKey) {
+      finalPath = [];
+      let curr = goalKey;
+      const guard = new Set();
+      while (curr && !guard.has(curr)) {
+        guard.add(curr);
+        finalPath.push(curr);
+        const nd = nodeData.get(curr);
+        curr = nd ? nd.parent : null;
+      }
+      finalPath.reverse();
+    }
+
+    function computePathTotals() {
+      if (finalPath.length === 0) return { steps: null, cost: null };
+      const steps = finalPath.length - 1;
+      let totalCost = 0;
+      // Cost of entering each cell after Start
+      for (let i = 1; i < finalPath.length; i++) {
+        const [r, c] = finalPath[i].split(',').map(Number);
+        totalCost += getTerrainCost(r, c);
+      }
+      return { steps, cost: totalCost };
+    }
+
+    // ==================== PLAYBACK CONTROLS ====================
+    function togglePlay() {
+      if (simState === 'running') {
+        stopPlayback();
+        simState = 'paused';
+        updateDashboard();
+      } else {
+        if (simState === 'found' || simState === 'nopath') {
+          resetSearch();
+        }
+        if (simState === 'ready') {
+          initSearch();
+        }
+        simState = 'running';
+        updatePlayButtonUI();
+        updateDashboard();
+        runLoop();
+      }
+    }
+
+    function runLoop() {
+      if (simState !== 'running') return;
+      const keepGoing = executeOneStep();
+      if (keepGoing && simState === 'running') {
+        timerId = setTimeout(runLoop, stepDelayMs);
+      }
+    }
+
+    function stepForward() {
+      if (simState === 'running') {
+        stopPlayback();
+        simState = 'paused';
+      }
+      if (simState === 'found' || simState === 'nopath') {
+        resetSearch();
+      }
+      executeOneStep();
+    }
+
+    function stopPlayback() {
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      updatePlayButtonUI();
+    }
+
+    function resetSearch() {
+      stopPlayback();
+      simState = 'ready';
+      frontier = [];
+      frontierSet.clear();
+      explored.clear();
+      nodeData.clear();
+      currentNodeKey = null;
+      finalPath = [];
+      updatePlayButtonUI();
+      updateDashboard();
+      renderGrid();
+    }
+
+    function clearMap() {
+      initEmptyTerrain();
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.remove('ring-2', 'ring-sky-400', 'bg-slate-700');
+      });
+      resetSearch();
+    }
+
+    function updatePlayButtonUI() {
+      const btn = document.getElementById('btn-play');
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const label = document.getElementById('label-play');
+
+      if (simState === 'running') {
+        btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+        btn.classList.add('bg-amber-600', 'hover:bg-amber-500');
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+        label.textContent = 'Pause';
+      } else {
+        btn.classList.remove('bg-amber-600', 'hover:bg-amber-500');
+        btn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        label.textContent = simState === 'paused' ? 'Resume' : 'Play';
+      }
+    }
+
+    function updateSpeedLabel() {
+      const val = parseInt(document.getElementById('speed-slider').value, 10);
+      // Map 1 (very slow for lecturing) -> 650ms down to 10 (fast) -> 12ms
+      const delays = [650, 450, 300, 200, 130, 80, 50, 30, 18, 10];
+      const labels = ['0.2x', '0.3x', '0.5x', '0.7x', '1x', '1.5x', '2x', '3x', '5x', 'Max'];
+      stepDelayMs = delays[val - 1];
+      document.getElementById('speed-label').textContent = labels[val - 1];
+    }
+
+    function toggleCellValues() {
+      showValues = document.getElementById('toggle-values').checked;
+      renderGrid();
+    }
+
+    // ==================== TOOL & ALGORITHM SELECTION ====================
+    function selectTool(tool) {
+      currentTool = tool;
+      document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('tool-active'));
+      const active = document.getElementById(`tool-${tool}`);
+      if (active) active.classList.add('tool-active');
+    }
+
+    function selectAlgorithm(algoKey) {
+      currentAlgo = algoKey;
+      const meta = ALGORITHMS[algoKey];
+
+      // Update active button styling
+      document.querySelectorAll('.algo-btn').forEach(btn => {
+        btn.classList.remove('algo-active-uninformed', 'algo-active-informed');
+      });
+      const btn = document.getElementById(`btn-algo-${algoKey}`);
+      if (btn) {
+        btn.classList.add(meta.category === 'Informed' ? 'algo-active-informed' : 'algo-active-uninformed');
+      }
+
+      // Enable/disable heuristic selector
+      const hSelect = document.getElementById('heuristic-select');
+      hSelect.disabled = !meta.usesHeuristic;
+
+      // Update Active Algorithm Info Card
+      document.getElementById('info-name').textContent = meta.name;
+      document.getElementById('info-desc').textContent = meta.description;
+      document.getElementById('info-ds').textContent = meta.dataStructure;
+      document.getElementById('info-formula').textContent = meta.formula;
+      document.getElementById('info-complete').textContent = meta.complete;
+      document.getElementById('info-optimal').textContent = meta.optimal;
+      document.getElementById('info-time').textContent = meta.time;
+      document.getElementById('info-space').textContent = meta.space;
+      document.getElementById('frontier-hint').textContent = meta.frontierHint;
+      document.getElementById('frontier-ds-label').textContent = `${meta.dataStructure} (Top 6)`;
+
+      const catBadge = document.getElementById('info-category-badge');
+      catBadge.textContent = meta.category;
+      if (meta.category === 'Informed') {
+        catBadge.className = 'shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      } else {
+        catBadge.className = 'shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+      }
+
+      resetSearch();
+    }
+
+    function onHeuristicChange() {
+      currentHeuristic = document.getElementById('heuristic-select').value;
+      resetSearch();
+    }
+
+    // ==================== DASHBOARD & FRONTIER INSPECTOR ====================
+    function updateDashboard() {
+      // Metrics
+      document.getElementById('metric-explored').textContent = explored.size;
+      document.getElementById('metric-frontier').textContent = frontierSet.size;
+
+      const { steps, cost } = computePathTotals();
+      document.getElementById('metric-steps').textContent = steps !== null ? steps : '—';
+      document.getElementById('metric-cost').textContent = cost !== null ? cost : '—';
+
+      // Status Pill
+      const badge = document.getElementById('status-badge');
+      if (simState === 'ready') {
+        badge.textContent = 'Ready';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700';
+      } else if (simState === 'running') {
+        badge.textContent = 'Searching...';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40 animate-pulse';
+      } else if (simState === 'paused') {
+        badge.textContent = 'Paused (Step Mode)';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      } else if (simState === 'found') {
+        badge.textContent = 'Goal Found!';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      } else if (simState === 'nopath') {
+        badge.textContent = 'No Path Exists';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      }
+
+      renderFrontierInspector();
+    }
+
+    function renderFrontierInspector() {
+      const container = document.getElementById('frontier-list');
+
+      // Filter out any already-explored duplicates (relevant for DFS stack)
+      const activeFrontier = frontier.filter(n => !explored.has(keyOf(n.r, n.c)));
+
+      if (activeFrontier.length === 0) {
+        const msg = simState === 'ready'
+          ? 'Press <strong>Step</strong> or <strong>Play</strong> to inspect nodes in the Frontier.'
+          : (simState === 'found' ? 'Goal reached! Frontier inspection complete.' : 'Frontier is empty.');
+        container.innerHTML = `<div class="text-center text-slate-500 font-sans text-xs py-8 border border-dashed border-slate-800 rounded-lg">${msg}</div>`;
+        return;
+      }
+
+      // Take top 6 in exact pop order
+      let preview = [];
+      if (currentAlgo === 'dfs') {
+        // Stack pops from the end
+        preview = activeFrontier.slice(-6).reverse();
+      } else {
+        // Queue / Priority Queue pops from index 0
+        preview = activeFrontier.slice(0, 6);
+      }
+
+      container.innerHTML = preview.map((node, idx) => {
+        const isNext = idx === 0;
+        const borderCls = isNext
+          ? 'bg-sky-500/15 border-sky-400/60 text-sky-100'
+          : 'bg-slate-950/70 border-slate-800 text-slate-300';
+        const tag = isNext
+          ? `<span class="text-[9px] font-sans font-bold uppercase px-1.5 py-0.5 rounded bg-yellow-400 text-slate-950">NEXT</span>`
+          : `<span class="text-[10px] text-slate-500">#${idx + 1}</span>`;
+
+        let scoreBadges = '';
+        if (currentAlgo === 'astar') {
+          scoreBadges = `
+            <span class="text-amber-300 font-bold">f=${formatNum(node.f)}</span>
+            <span class="text-slate-400">g=${formatNum(node.g)}</span>
+            <span class="text-emerald-400">h=${formatNum(node.h)}</span>`;
+        } else if (currentAlgo === 'greedy') {
+          scoreBadges = `
+            <span class="text-emerald-400 font-bold">h=${formatNum(node.h)}</span>
+            <span class="text-slate-500">g=${formatNum(node.g)}</span>`;
+        } else if (currentAlgo === 'ucs') {
+          scoreBadges = `<span class="text-amber-300 font-bold">g=${formatNum(node.g)}</span>`;
+        } else {
+          scoreBadges = `
+            <span class="text-indigo-300 font-bold">depth=${node.depth}</span>
+            <span class="text-slate-500">g=${formatNum(node.g)}</span>`;
+        }
+
+        return `
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg border ${borderCls}">
+            <div class="flex items-center gap-2">
+              ${tag}
+              <span class="font-semibold">(${node.c}, ${node.r})</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+              ${scoreBadges}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ==================== RUN COMPARISON LOG ====================
+    function recordRunLog(found) {
+      const meta = ALGORITHMS[currentAlgo];
+      const { steps, cost } = computePathTotals();
+      const hSuffix = meta.usesHeuristic ? ` (${currentHeuristic === 'manhattan' ? 'Manh.' : 'Eucl.'})` : '';
+
+      runLog.push({
+        id: runLog.length + 1,
+        algo: meta.shortName + hSuffix,
+        category: meta.category,
+        explored: explored.size,
+        steps: found ? steps : '—',
+        cost: found ? cost : '—',
+        found,
+      });
+
+      renderRunLog();
+    }
+
+    function renderRunLog() {
+      const tbody = document.getElementById('comparison-log-body');
+      if (runLog.length === 0) {
+        tbody.innerHTML = `
+          <tr id="log-empty-row">
+            <td colspan="7" class="py-4 text-center font-sans text-slate-500 text-xs">
+              No completed runs yet. Press <strong class="text-slate-300">Play</strong> to record your first run.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = runLog.map(row => {
+        const catColor = row.category === 'Informed'
+          ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
+          : 'text-indigo-300 bg-indigo-500/10 border-indigo-500/25';
+        const resBadge = row.found
+          ? `<span class="text-emerald-400 font-sans font-semibold">Found</span>`
+          : `<span class="text-rose-400 font-sans font-semibold">No Path</span>`;
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-2 px-2 text-slate-500">${row.id}</td>
+            <td class="py-2 px-2 font-sans font-semibold text-slate-100">${row.algo}</td>
+            <td class="py-2 px-2">
+              <span class="font-sans text-[10px] font-semibold px-2 py-0.5 rounded border ${catColor}">${row.category}</span>
+            </td>
+            <td class="py-2 px-2 text-right text-indigo-300 font-semibold">${row.explored}</td>
+            <td class="py-2 px-2 text-right text-amber-300">${row.steps}</td>
+            <td class="py-2 px-2 text-right text-emerald-300 font-bold">${row.cost}</td>
+            <td class="py-2 px-2 text-right">${resBadge}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function clearRunLog() {
+      runLog = [];
+      renderRunLog();
+    }
+
+    // ==================== BOOTSTRAP ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      initEmptyTerrain();
+      buildGridDOM();
+      selectTool('wall');
+      selectAlgorithm('astar');
+      updateSpeedLabel();
+      loadPreset('concave');
+    });
+  </script>
+</body>
+</html>
